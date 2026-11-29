@@ -76,6 +76,8 @@ $CTL py-status    # 查看 Python 环境状态
 
 - **数据不会被模块更新清掉**：程序把 `plus_dir` 解到可执行文件所在目录，所以二进制放在 `/data/adb/redlang/app/`，配置与数据库都落在持久目录。
 - **守护**：`runner.sh` 用 `while [ -f enabled ]` 循环，进程崩溃 3 秒后自动重拉；`stop` 先 SIGTERM，10 秒不退再 SIGKILL。
+- **模块更新不断服务**：守护脚本运行时用的是 `runner.run.sh` 副本，模块更新替换 `bin/runner.sh` 不会打断正在跑的守护。
+- **开机等网络**：`runner.sh` 拉起前最多等 15 秒 DNS 就绪，避免开机瞬间 pip 检查依赖失败把 python 子服务带崩。
 - **端口**：取自 `plus_dir/config.json` 的 `web_host` / `web_port`，默认 `127.0.0.1:1207`。要让局域网访问，把 `web_host` 改成 `0.0.0.0` 后重启服务。
 - **Python 运行时**：`ctl.sh` 与 `runner.sh` 已内置 `LD_LIBRARY_PATH` 与 `PATH`，日志里出现 `python环境已经连接！` 表示正常。
 - **卸载**：停止进程并保留 `/data/adb/redlang`。要连数据一起删，把 `uninstall.sh` 里 `REMOVE_DATA=0` 改成 `1`。

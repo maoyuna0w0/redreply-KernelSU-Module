@@ -35,6 +35,7 @@ BIN=${REDLANG_BIN:-$APP_DIR/redlang_android_aarch64}
 # 红色问答的 Python 运行时（py2droid），缺少这两个变量时 python 子服务会 link 失败
 export LD_LIBRARY_PATH=/data/adb/py2droid/usr/lib:/data/adb/py2droid/usr/lib64:$LD_LIBRARY_PATH
 export PATH=/data/adb/py2droid/usr/bin:$PATH
+export PIP_DISABLE_PIP_VERSION_CHECK=1
 
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -249,8 +250,15 @@ do_start() {
   # 守护进程优先：即使子进程还活着，守护缺失也要补起来（由 runner 接管监控）
   if ! runner_alive; then
     rm -f "$RUNNER_PID"
+    # 从数据目录的副本执行守护脚本：模块更新会整体替换 bin/runner.sh，
+    # 正在运行的 shell 继续读被替换的文件会读到半行并报 syntax error，
+    # 守护一起退出后就没人重拉子进程了。
+    cp -f "$MODDIR/bin/runner.sh" "$DATA/runner.run.sh" 2>/dev/null
+    chmod 0700 "$DATA/runner.run.sh" 2>/dev/null
+    RUNNER_SRC=$DATA/runner.run.sh
+    [ -f "$RUNNER_SRC" ] || RUNNER_SRC=$MODDIR/bin/runner.sh
     REDLANG_DATA="$DATA" REDLANG_BIN="$BIN" REDLANG_WORK="$WORK" \
-    REDLANG_LOG="$LOG" nohup setsid /system/bin/sh "$MODDIR/bin/runner.sh" \
+    REDLANG_LOG="$LOG" nohup setsid /system/bin/sh "$RUNNER_SRC" \
       >> "$LOG" 2>&1 &
   fi
 

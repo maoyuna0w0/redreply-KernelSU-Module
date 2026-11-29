@@ -18,9 +18,29 @@ ARGS_FILE=$DATA/args
 # 红色问答的 Python 运行时（py2droid）；缺失时 python 子服务会 link 失败
 export LD_LIBRARY_PATH=/data/adb/py2droid/usr/lib:/data/adb/py2droid/usr/lib64:$LD_LIBRARY_PATH
 export PATH=/data/adb/py2droid/usr/bin:$PATH
+# 程序每次启动都会 pip 检查依赖，顺带检查 pip 自身版本；关掉这条联网检查
+export PIP_DISABLE_PIP_VERSION_CHECK=1
 
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 say() { echo "[$(ts)] [守护] $*" >> "$LOG"; }
+
+# ---- 等网络/DNS 就绪 ----
+# 开机瞬间 DNS 常常还没通，程序启动时 pip 检查依赖会解析失败，python 子服务直接崩溃重拉。
+# 最多等 15 秒，超时也继续启动（无网环境下不至于一直卡住）。
+wait_dns() {
+  local i=0
+  while [ $i -lt 15 ]; do
+    if ping -c 1 -W 1 223.5.5.5 >/dev/null 2>&1 &&
+       ping -c 1 -W 1 pypi.tuna.tsinghua.edu.cn >/dev/null 2>&1; then
+      [ $i -gt 0 ] && say "网络就绪（等待 ${i}s）"
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  say "网络未就绪（15s 超时），继续启动"
+  return 1
+}
 
 mkdir -p "$WORK" "$DATA/logs" 2>/dev/null
 echo $$ > "$RUNNER_PID"
@@ -53,6 +73,7 @@ while [ -f "$ENABLED" ]; do
   ARGS=""
   [ -f "$ARGS_FILE" ] && ARGS=$(cat "$ARGS_FILE" 2>/dev/null)
 
+  wait_dns
   say "启动 $BIN $ARGS"
   # shellcheck disable=SC2086
   "$BIN" $ARGS >> "$LOG" 2>&1 &
