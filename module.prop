@@ -1,6 +1,6 @@
 id=redlang
 name=RedReply 红色问答 开机自启
-version=v1.1.0
-versionCode=4
+version=v1.2.0
+versionCode=5
 author=caudi
-description=开机自动后台运行红色问答，WebUI 启停/日志；安装时检测 Py2Droid（Python 3 环境），缺失可按音量键选择实时下载安装
+description=开机自动后台运行红色问答；动作按钮直接用浏览器打开服务网页；WebUI（MIUIX 风格）支持启停、日志与 Py2Droid 安装

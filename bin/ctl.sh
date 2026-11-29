@@ -26,7 +26,6 @@ PY_MOD_DIR=/data/adb/modules/py2droid
 PY_MOD_UPD_DIR=/data/adb/modules_update/py2droid
 PY_PREFIX=/data/adb/py2droid
 PY_CACHE=$DATA/cache
-PY_PENDING=$DATA/py2droid_pending
 PY_FALLBACK_URL="https://github.com/Mrakorez/py2droid/releases/download/v0.3.8/py2droid-v0.3.8.zip"
 
 BIN_SRC=$MODDIR/bin/redlang_android_aarch64
@@ -149,17 +148,11 @@ do_py_status() {
     echo "py=missing"
     echo "py_version="
   fi
-  if [ -f "$PY_PENDING" ]; then
-    echo "py_pending=$(head -1 "$PY_PENDING" 2>/dev/null)"
-  else
-    echo "py_pending="
-  fi
 }
 
 do_ensure_py() {
   if py_installed; then
     echo "already installed $(py_version)"
-    rm -f "$PY_PENDING" 2>/dev/null
     return 0
   fi
 
@@ -171,31 +164,20 @@ do_ensure_py() {
   logline "准备安装 Py2Droid：$URL"
 
   if ! download_file "$URL" "$ZIP"; then
-    echo "$URL" > "$PY_PENDING"
-    chmod 0600 "$PY_PENDING" 2>/dev/null
-    logline "Py2Droid 下载失败，已记录待安装"
-    echo "download failed（已记录，开机联网后自动重试）"
+    logline "Py2Droid 下载失败"
+    echo "download failed（网络不可用，可稍后重试）"
     return 1
   fi
   logline "下载完成 $(wc -c < "$ZIP" 2>/dev/null | tr -d ' ') 字节"
 
-  if install_module_zip "$ZIP"; then
-    if py_installed; then
-      rm -f "$PY_PENDING" 2>/dev/null
-      logline "Py2Droid 安装成功 $(py_version)"
-      echo "installed $(py_version)"
-      return 0
-    fi
-    echo "$ZIP" > "$PY_PENDING"
-    logline "安装命令成功但未发现 py2droid 目录"
-    echo "installed?（未发现 py2droid 目录，已记录待重试）"
-    return 1
+  if install_module_zip "$ZIP" && py_installed; then
+    logline "Py2Droid 安装成功 $(py_version)"
+    echo "installed $(py_version)"
+    return 0
   fi
 
-  echo "$ZIP" > "$PY_PENDING"
-  chmod 0600 "$PY_PENDING" 2>/dev/null
-  logline "Py2Droid 安装失败，已记录待重试"
-  echo "install failed（已记录，开机后自动重试）"
+  logline "Py2Droid 安装失败"
+  echo "install failed（可在本页重试）"
   return 1
 }
 
@@ -340,7 +322,6 @@ do_status() {
     echo "py=missing"
     echo "py_version="
   fi
-  if [ -f "$PY_PENDING" ]; then echo "py_pending=1"; else echo "py_pending=0"; fi
 }
 
 do_logs() {

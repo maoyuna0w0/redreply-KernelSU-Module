@@ -3,139 +3,212 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>RedLang 控制台</title>
+<meta name="color-scheme" content="light dark">
+<title>RedReply 控制台</title>
 <style>
   :root{
-    --bg:#0e1013; --card:#171b21; --card2:#1d232b; --line:#2a313c;
-    --fg:#e8edf3; --dim:#8b97a6; --red:#e8463f; --red2:#ff6b63;
-    --green:#39d98a; --amber:#f5b942;
+    --blue:#3482ff; --blue-press:#2a6fd8;
+    --red:#fa5151; --red-press:#d94444;
+    --green:#06ae56;
+    --bg:#f2f3f5; --card:#ffffff; --card-2:#f7f7f9;
+    --line:rgba(0,0,0,.07); --line-strong:rgba(0,0,0,.12);
+    --fg:#191919; --fg-2:#4d4d4d; --dim:#8b8b8b;
+    --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+    --code-bg:#0f1113; --code-fg:#cfd8e3;
+    --r-card:18px; --r-btn:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --card:#1c1c1e; --card-2:#2c2c2e;
+      --line:rgba(255,255,255,.09); --line-strong:rgba(255,255,255,.16);
+      --fg:#ffffff; --fg-2:#c7c7cc; --dim:#8e8e93;
+      --shadow:0 1px 2px rgba(0,0,0,.4);
+      --code-bg:#0b0b0c; --code-fg:#c8d1dc;
+    }
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
-    font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;font-size:14px}
-  body{padding:14px 13px 30px}
-  .head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--red),#8b1a1a);
-    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fff;flex:0 0 auto}
-  .head h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.2px}
-  .head .sub{font-size:11px;color:var(--dim);margin-top:2px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:12px}
-  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .state{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600}
-  .dot{width:10px;height:10px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 3px rgba(255,255,255,.04);flex:0 0 auto}
-  .dot.on{background:var(--green);box-shadow:0 0 10px rgba(57,217,138,.65)}
-  .dot.off{background:#5a6472}
-  .dot.err{background:var(--red)}
-  .pill{font-size:11px;padding:3px 9px;border-radius:20px;background:var(--card2);
-    border:1px solid var(--line);color:var(--dim);white-space:nowrap}
-  .kv{display:grid;grid-template-columns:78px 1fr;gap:6px 10px;margin-top:12px;font-size:12px}
-  .kv .k{color:var(--dim)}
-  .kv .v{color:var(--fg);word-break:break-all;font-family:ui-monospace,Menlo,Consolas,monospace}
-  .btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin:12px 0 4px}
-  button{appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--fg);
-    border-radius:11px;padding:12px 6px;font-size:13px;font-weight:600;letter-spacing:.3px;
-    display:flex;align-items:center;justify-content:center;gap:6px;transition:.15s;cursor:pointer}
-  button:active{transform:scale(.96);opacity:.85}
-  button:disabled{opacity:.45}
-  button.start{background:linear-gradient(180deg,#1f6b47,#174d34);border-color:#2b7d55;color:#c9ffe2}
-  button.stop{background:linear-gradient(180deg,#7a2626,#5a1a1a);border-color:#96322f;color:#ffd6d4}
-  button.restart{background:linear-gradient(180deg,#4a3d14,#332b0e);border-color:#6b5620;color:#ffe6ab}
-  .tools{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
-  .tools button{background:var(--card2);font-weight:500;font-size:12px;padding:10px 6px}
-  .logbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px}
-  .logbar .t{font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px}
-  .sel{background:var(--card2);color:var(--fg);border:1px solid var(--line);
-    border-radius:9px;padding:6px 9px;font-size:12px}
-  pre#log{margin:0;padding:11px;background:#0a0c0f;border:1px solid var(--line);border-radius:11px;
-    height:44vh;min-height:200px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;
-    font-size:11.5px;line-height:1.55;color:#c4d0dc;white-space:pre-wrap;word-break:break-all;
-    -webkit-overflow-scrolling:touch}
-  .switch{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim)}
-  .switch input{width:16px;height:16px;accent-color:var(--red)}
-  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
-    background:#252c36;border:1px solid var(--line);color:#fff;padding:10px 16px;border-radius:11px;
-    font-size:12.5px;opacity:0;transition:.25s;pointer-events:none;max-width:88vw;text-align:center;z-index:99}
+    font-family:system-ui,-apple-system,"MiSans","PingFang SC","Noto Sans CJK SC",sans-serif;
+    font-size:15px;-webkit-font-smoothing:antialiased}
+  body{padding:0 16px 34px;padding-bottom:calc(34px + env(safe-area-inset-bottom))}
+  .app{max-width:620px;margin:0 auto}
+
+  /* 顶部标题 */
+  .hdr{padding:22px 2px 14px}
+  .hdr h1{margin:0;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.4px}
+  .hdr p{margin:6px 0 0;font-size:12.5px;color:var(--dim);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .card{background:var(--card);border-radius:var(--r-card);padding:16px;
+    margin-bottom:12px;box-shadow:var(--shadow)}
+
+  /* 状态 */
+  .hero{display:flex;flex-direction:column;gap:16px}
+  .hero-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .status-wrap{display:flex;align-items:center;gap:12px;min-width:0}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:0 0 auto;
+    transition:background .2s,box-shadow .2s}
+  .dot.on{background:var(--green);box-shadow:0 0 0 5px rgba(6,174,86,.14)}
+  .dot.off{background:#b6b6bb}
+  .dot.err{background:var(--red);box-shadow:0 0 0 5px rgba(250,81,81,.14)}
+  .hero-title{font-size:22px;font-weight:700;letter-spacing:-.2px}
+  .hero-sub{font-size:12.5px;color:var(--dim);margin-top:3px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .pill{font-size:11.5px;padding:5px 11px;border-radius:999px;
+    background:var(--card-2);color:var(--fg-2);white-space:nowrap}
+
+  /* 按钮 */
+  .actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .actions.two{grid-template-columns:1fr 1fr}
+  .btn{appearance:none;border:0;border-radius:var(--r-btn);padding:14px 8px;
+    font-size:15px;font-weight:600;font-family:inherit;color:var(--fg);
+    background:var(--card-2);transition:transform .12s,opacity .12s,background .12s;
+    cursor:pointer;width:100%}
+  .btn:active{transform:scale(.97);opacity:.82}
+  .btn:disabled{opacity:.42;transform:none}
+  .btn.primary{background:var(--blue);color:#fff}
+  .btn.primary:active{background:var(--blue-press)}
+  .btn.danger{background:var(--red);color:#fff}
+  .btn.danger:active{background:var(--red-press)}
+  .btn.ghost{background:transparent;border:1px solid var(--line-strong)}
+
+  /* 信息列表 */
+  .list{padding:4px 16px}
+  .row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+    padding:13px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row .k{font-size:14px;color:var(--fg-2);flex:0 0 auto}
+  .row .v{font-size:13px;color:var(--fg);text-align:right;word-break:break-all;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* 卡片头 */
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .card-title{font-size:16px;font-weight:600}
+  .card-sub{font-size:12px;color:var(--dim);margin-top:2px}
+  .desc{font-size:12.5px;line-height:1.65;color:var(--dim);margin:0 0 12px}
+
+  /* 日志 */
+  .seg{display:flex;align-items:center;gap:10px}
+  select.seg-select{appearance:none;border:0;background:var(--card-2);color:var(--fg);
+    font-family:inherit;font-size:13px;padding:8px 12px;border-radius:10px}
+  .switch{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--dim)}
+  .switch input{width:17px;height:17px;accent-color:var(--blue);margin:0}
+  pre#log{margin:0;padding:13px;border-radius:14px;background:var(--code-bg);
+    color:var(--code-fg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11.5px;line-height:1.6;height:42vh;min-height:190px;overflow:auto;
+    white-space:pre-wrap;word-break:break-all;-webkit-overflow-scrolling:touch}
+
+  /* 工具区 */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px}
+  .grid2 .btn{padding:12px 6px;font-size:13.5px;font-weight:500}
+
+  /* 诊断 */
+  details.diag{padding:0;overflow:hidden}
+  details.diag summary{padding:15px 16px;font-size:14px;color:var(--fg-2);cursor:pointer;
+    list-style:none;display:flex;align-items:center;justify-content:space-between}
+  details.diag summary::-webkit-details-marker{display:none}
+  details.diag summary::after{content:"›";color:var(--dim);font-size:18px;
+    transform:rotate(90deg);transition:transform .2s}
+  details.diag[open] summary::after{transform:rotate(270deg)}
+  pre#diag{margin:0;padding:0 16px 15px;font-size:11px;line-height:1.6;
+    color:var(--dim);white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+
+  .foot{font-size:11.5px;color:var(--dim);text-align:center;line-height:1.7;margin:4px 0 0}
+
+  /* Toast */
+  .toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%) translateY(16px);
+    background:rgba(0,0,0,.86);color:#fff;padding:11px 18px;border-radius:12px;
+    font-size:13px;max-width:86vw;text-align:center;opacity:0;pointer-events:none;
+    transition:opacity .22s,transform .22s;z-index:99;backdrop-filter:blur(8px)}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-  .hint{font-size:11px;color:var(--dim);line-height:1.6;margin-top:9px}
-  details.diag{margin-top:11px;font-size:12px;color:var(--dim)}
-  details.diag summary{cursor:pointer;color:var(--amber)}
-  pre#diag{margin:8px 0 0;padding:9px;background:#0a0c0f;border:1px solid var(--line);
-    border-radius:9px;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all;
-    max-height:190px;overflow:auto;color:#9fb0c0}
+  @media (prefers-color-scheme: dark){ .toast{background:rgba(58,58,60,.96)} }
 </style>
 </head>
 <body>
+<div class="app">
 
-<div class="head">
-  <div class="logo">R</div>
-  <div>
-    <h1>RedLang 控制台</h1>
-    <div class="sub" id="apiTag">redlang_android_aarch64 · 接口探测中…</div>
-  </div>
-</div>
+  <header class="hdr">
+    <h1>RedReply</h1>
+    <p id="apiTag">接口探测中…</p>
+  </header>
 
-<div class="card">
-  <div class="row">
-    <div class="state"><span class="dot off" id="dot"></span><span id="stateText">读取中…</span></div>
-    <span class="pill" id="pidPill">pid -</span>
-  </div>
-  <div class="kv">
-    <div class="k">开机自启</div><div class="v" id="vBoot">-</div>
-    <div class="k">守护进程</div><div class="v" id="vRunner">-</div>
-    <div class="k">服务地址</div><div class="v" id="vAddr">-</div>
-    <div class="k">工作目录</div><div class="v" id="vWork">-</div>
-    <div class="k">日志文件</div><div class="v" id="vLog">-</div>
-    <div class="k">启动参数</div><div class="v" id="vArgs">-</div>
-  </div>
+  <section class="card hero">
+    <div class="hero-row">
+      <div class="status-wrap">
+        <span class="dot off" id="dot"></span>
+        <div>
+          <div class="hero-title" id="stateText">读取中…</div>
+          <div class="hero-sub" id="pidPill">pid -</div>
+        </div>
+      </div>
+      <span class="pill" id="statePill">—</span>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="btnStart">启动</button>
+      <button class="btn danger" id="btnStop">停止</button>
+      <button class="btn" id="btnRestart">重启</button>
+    </div>
+  </section>
 
-  <div class="btns">
-    <button class="start"  id="btnStart">▶ 启动</button>
-    <button class="stop"   id="btnStop">■ 停止</button>
-    <button class="restart" id="btnRestart">⟳ 重启</button>
-  </div>
-  <div class="tools">
-    <button id="btnAutoOn">开机自启 开</button>
-    <button id="btnAutoOff">开机自启 关</button>
-    <button id="btnOpen">复制服务地址</button>
-    <button id="btnClear">清空日志</button>
-    <button id="btnDiag">运行自检</button>
-    <button id="btnReload">重新探测接口</button>
-  </div>
-  <div class="hint" id="addrHint">服务网页（本机）：http://127.0.0.1:1207/redlang/</div>
+  <section class="card list">
+    <div class="row"><span class="k">开机自启</span><span class="v" id="vBoot">-</span></div>
+    <div class="row"><span class="k">守护进程</span><span class="v" id="vRunner">-</span></div>
+    <div class="row"><span class="k">服务地址</span><span class="v" id="vAddr">-</span></div>
+    <div class="row"><span class="k">工作目录</span><span class="v" id="vWork">-</span></div>
+    <div class="row"><span class="k">日志文件</span><span class="v" id="vLog">-</span></div>
+    <div class="row"><span class="k">启动参数</span><span class="v" id="vArgs">-</span></div>
+  </section>
 
-  <details class="diag" id="diagBox">
-    <summary>诊断信息（按钮没反应时看这里）</summary>
+  <section class="card">
+    <div class="card-head">
+      <div class="status-wrap">
+        <span class="dot off" id="pyDot"></span>
+        <div>
+          <div class="card-title" id="pyText">Py2Droid 检测中…</div>
+          <div class="card-sub">Python 3 运行时</div>
+        </div>
+      </div>
+      <span class="pill" id="pyPill">Python 3</span>
+    </div>
+    <p class="desc" id="pyHint">Py2Droid 提供系统级 Python 3，缺少时红色问答的 pyserver 起不来。约 18 MB，从 GitHub 实时下载，不内置在模块里。</p>
+    <div class="actions two">
+      <button class="btn" id="btnInstallPy">安装 Python 环境</button>
+      <button class="btn ghost" id="btnRecheckPy">重新检测</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title">运行日志</div>
+      <div class="seg">
+        <select class="seg-select" id="lines">
+          <option value="100">100 行</option>
+          <option value="300" selected>300 行</option>
+          <option value="1000">1000 行</option>
+        </select>
+        <label class="switch"><input type="checkbox" id="auto" checked>自动</label>
+      </div>
+    </div>
+    <pre id="log">加载中…</pre>
+  </section>
+
+  <section class="card grid2">
+    <button class="btn" id="btnAutoOn">开机自启 开</button>
+    <button class="btn" id="btnAutoOff">开机自启 关</button>
+    <button class="btn" id="btnOpen">复制服务地址</button>
+    <button class="btn" id="btnClear">清空日志</button>
+    <button class="btn" id="btnDiag">运行自检</button>
+    <button class="btn" id="btnReload">重新探测</button>
+  </section>
+
+  <details class="card diag" id="diagBox">
+    <summary>诊断信息</summary>
     <pre id="diag">等待首次调用…</pre>
   </details>
-</div>
 
-<div class="card" id="pyCard">
-  <div class="row">
-    <div class="state"><span class="dot off" id="pyDot"></span><span id="pyText">Py2Droid 检测中…</span></div>
-    <span class="pill" id="pyPill">Python 3</span>
-  </div>
-  <div class="hint" id="pyHint">Py2Droid 提供系统级 Python 3，缺少时红色问答的 pyserver 起不来。约 18 MB，安装时从 GitHub 实时下载，不内置在模块里。</div>
-  <div class="tools" style="margin-top:10px">
-    <button id="btnInstallPy">安装 Python 环境</button>
-    <button id="btnRecheckPy">重新检测</button>
-  </div>
-</div>
+  <p class="foot" id="addrHint">服务网页（本机）：http://127.0.0.1:1207/redlang/</p>
 
-<div class="card">
-  <div class="logbar">
-    <div class="t">运行日志</div>
-    <div style="display:flex;gap:8px;align-items:center">
-      <select class="sel" id="lines">
-        <option value="100">100 行</option>
-        <option value="300" selected>300 行</option>
-        <option value="1000">1000 行</option>
-      </select>
-      <label class="switch"><input type="checkbox" id="auto" checked>自动刷新</label>
-    </div>
-  </div>
-  <pre id="log">加载中…</pre>
 </div>
-
 <div class="toast" id="toast"></div>
 
 <script>
@@ -143,11 +216,11 @@
   "use strict";
 
   var CTL = "/data/adb/modules/redlang/bin/ctl.sh";
-  var CWD = "/";                     // 一定存在，命令里全用绝对路径
+  var CWD = "/";
   var status = { state: "stopped", port: "1207", host: "127.0.0.1" };
   var API = null;
   var API_NAME = "none";
-  var CALL_MODE = "name";            // name = 官方 kset(cmd, opts, "回调名")；func = 传函数对象
+  var CALL_MODE = "name";
   var MODE_PROBED = false;
   var cbCounter = 0;
   var lastDiag = [];
@@ -182,7 +255,7 @@
     return false;
   }
 
-  // 官方 kernelsu 包：ksu.exec(cmd, JSON.stringify(opts), callbackName)，回调挂在 window[callbackName]
+  // 官方 kernelsu 包约定：ksu.exec(cmd, JSON.stringify(opts), callbackName)
   function rawExec(cmd, mode, timeout) {
     return new Promise(function (resolve) {
       var name = "rl_cb_" + Date.now() + "_" + (cbCounter++);
@@ -207,7 +280,6 @@
         return;
       }
 
-      // 兼容同步返回字符串（部分分支把结果直接 return）
       if (typeof ret === "string") {
         var s = ret.trim();
         if (s !== "") {
@@ -218,14 +290,13 @@
                 finish(o.errno, o.stdout, o.stderr);
                 return;
               }
-            } catch (e2) { /* 不是标准结构，按 stdout 处理 */ }
+            } catch (e2) { /* 按 stdout 处理 */ }
           }
           finish(0, ret, "");
           return;
         }
       }
 
-      // 兼容 Promise 风格
       if (ret && typeof ret.then === "function") {
         ret.then(function (v) {
           if (typeof v === "string") {
@@ -249,7 +320,6 @@
     });
   }
 
-  // 首次使用时确认回调约定：官方是回调名字符串，个别宿主接受函数对象
   function ensureMode() {
     if (MODE_PROBED || !API) return Promise.resolve(MODE_PROBED);
     return rawExec("echo rl_probe", "name", 2500).then(function (r) {
@@ -296,7 +366,8 @@
 
   function setBusy(b) {
     busy = b;
-    ["btnStart", "btnStop", "btnRestart", "btnAutoOn", "btnAutoOff", "btnOpen", "btnClear", "btnDiag", "btnReload", "btnInstallPy", "btnRecheckPy"]
+    ["btnStart", "btnStop", "btnRestart", "btnAutoOn", "btnAutoOff", "btnOpen", "btnClear",
+     "btnDiag", "btnReload", "btnInstallPy", "btnRecheckPy"]
       .forEach(function (id) { var e = document.getElementById(id); if (e) e.disabled = b; });
   }
 
@@ -311,6 +382,7 @@
     document.getElementById("dot").className = "dot err";
     document.getElementById("stateText").textContent = "读取失败";
     document.getElementById("pidPill").textContent = "pid -";
+    document.getElementById("statePill").textContent = "异常";
     var el = document.getElementById("log");
     el.textContent = "状态读取失败" + (msg ? "：" + msg : "") +
       "\n\n兜底方式：模块卡片的「执行」按钮，或终端运行\n" + CTL + " status";
@@ -322,14 +394,15 @@
     document.getElementById("dot").className = "dot " + (running ? "on" : "off");
     document.getElementById("stateText").textContent = running ? "运行中" : "已停止";
     document.getElementById("pidPill").textContent = "pid " + (s.pid && s.pid !== "0" ? s.pid : "-");
+    document.getElementById("statePill").textContent = running ? "运行中" : "未运行";
 
     document.getElementById("vBoot").textContent =
-      (s.autostart === "off" ? "关闭" : "开启") + "（当前" + (s.boot === "on" ? "期望运行" : "期望停止") + "）";
+      (s.autostart === "off" ? "关闭" : "开启") + "（" + (s.boot === "on" ? "期望运行" : "期望停止") + "）";
 
     var runnerAlive = s.runner && s.runner !== "0";
     var rEl = document.getElementById("vRunner");
     if (running && !runnerAlive) {
-      rEl.textContent = "缺失（崩溃后不会自动拉起，点一次「启动」即可修复）";
+      rEl.textContent = "缺失，点「启动」修复";
       rEl.style.color = "#f5b942";
     } else if (runnerAlive) {
       rEl.textContent = "在岗 pid " + s.runner;
@@ -348,8 +421,8 @@
     document.getElementById("pyDot").className = "dot " + (pyOk ? "on" : "off");
     document.getElementById("pyText").textContent = pyOk
       ? ("已安装 " + (s.py_version || ""))
-      : (s.py_pending === "1" ? "未安装（已排队，开机自动补装）" : "未安装");
-    document.getElementById("pyPill").textContent = pyOk ? "Python 3 就绪" : "需要安装";
+      : "未安装";
+    document.getElementById("pyPill").textContent = pyOk ? "就绪" : "需要安装";
     document.getElementById("btnInstallPy").textContent = pyOk ? "重装 / 更新" : "安装 Python 环境";
     document.getElementById("addrHint").textContent =
       "服务网页（本机）：http://" + (s.host || "127.0.0.1") + ":" + (s.port || "1207") + "/redlang/";
@@ -403,6 +476,7 @@
   document.getElementById("btnRestart").onclick = function () { act("restart", "已重启"); };
   document.getElementById("btnAutoOn").onclick = function () { act("enable", "开机自启已开"); };
   document.getElementById("btnAutoOff").onclick = function () { act("disable", "开机自启已关"); };
+
   document.getElementById("btnClear").onclick = function () {
     sh("'" + CTL + "' clearlog").then(function () {
       lastLog = "";
@@ -415,11 +489,8 @@
     toast("开始下载 Py2Droid（约 18 MB），进度见日志区");
     sh("nohup setsid /system/bin/sh '" + CTL + "' ensure-py >/dev/null 2>&1 & echo started", 15000)
       .then(function (r) {
-        if ((r.stdout || "").indexOf("started") < 0) {
-          toast("启动失败：" + (r.stderr || "无输出"));
-        } else {
-          toast("已在后台安装，状态会自动刷新");
-        }
+        if ((r.stdout || "").indexOf("started") < 0) toast("启动失败：" + (r.stderr || "无输出"));
+        else toast("已在后台安装，状态会自动刷新");
       });
     setTimeout(function () { refreshStatus(); }, 5000);
   };
@@ -427,6 +498,7 @@
   document.getElementById("btnRecheckPy").onclick = function () {
     refreshStatus().then(function () { toast("已重新检测"); });
   };
+
   document.getElementById("btnOpen").onclick = function () {
     var url = "http://" + (status.host || "127.0.0.1") + ":" + (status.port || "1207") + "/redlang/";
     var ok = function () { toast("已复制：" + url); };
@@ -471,7 +543,6 @@
   document.getElementById("lines").onchange = function () { refreshLog(true); };
 
   function loop() {
-    // 接口可能晚于页面脚本注入，持续重试
     if (!API) {
       detectApi();
       if (API) {
@@ -511,7 +582,6 @@
     document.getElementById("apiTag").textContent = "等待 ksu 接口注入…";
   }
 
-  // 先等接口可用再定位脚本；最多重试 10 次
   var tries = 0;
   (function boot() {
     if (!API && ++tries <= 10) { detectApi(); setTimeout(boot, 400); return; }

@@ -1,4 +1,4 @@
-# RedLang 红色问答 · 开机自启模块 v1.0.0
+# RedReply 红色问答 · 开机自启模块 v1.1.0
 
 把 `redlang_android_aarch64` 装成开机自启的后台服务，附带 WebUI 控制台（启停/重启、实时日志）。
 
@@ -18,7 +18,7 @@
 
 > WebUI 依赖 `ksu.exec` 接口：KernelSU / KsuWebUI / MMRL / APatch 自带 WebView 可直接使用；Magisk 官方管理器请用 KsuWebUI、MMRL 等 WebUI 宿主打开本模块页面。
 
-### WebUI 接口约定（v1.0.1 修复）
+### WebUI 接口约定
 
 KernelSU 官方 `kernelsu` 包的 `exec` 不是「传回调函数」，而是：
 
@@ -93,28 +93,7 @@ $CTL exec       # 前台直接运行二进制（调试用）
 4. **端口/监听**：取自 `plus_dir/config.json` 的 `web_port` / `web_host`（默认 `127.0.0.1:1207`），WebUI 状态卡会显示实际值。要对外网访问，把 config 里 `web_host` 改成 `0.0.0.0` 并重启服务。
 5. **卸载**：停止进程并保留 `/data/adb/redlang`（配置和数据库）。想连数据一起删，把 `uninstall.sh` 里 `REMOVE_DATA=0` 改成 `1`。
 
-## 五、v1.0.2 修复记录（读日志排查出来的）
-
-1. **日志权限过宽**：`redlang.log` 原为 `0666`，而程序会把 `AppID / AppSecret / Token` 明文打印进日志，其他应用可直接读取。现改为：数据目录 `0700`，`redlang.log`、`boot.log`、`autostart`、`enabled`、`args`、pid 文件全部 `0600`。
-2. **「开机自启 关」会连带停服务**：旧 `disable` 直接删 `enabled`，守护随之退出。现在 `disable` 只写 `autostart=off`，服务继续跑；要停服务用 `stop`。`enable` 现在会恢复自启并在未运行时拉起。
-3. **`restart` 期间把自启写成 off**：旧 `restart` 复用 `stop`（会写 `autostart=off`），中途失败就导致下次开机不自启。现在 `restart` 走 `do_stop keep`，全程保留自启设置。
-4. **守护日志文案误导**：`守护启动 … 数据目录=/data/adb/redlang/work` 实际是 cwd，程序数据在 `app/`。改为 `cwd=… 二进制=…`。
-
-### 日志里这些属正常
-
-| 日志内容 | 含义 |
-|---|---|
-| `python服务创建:exit status: 0` | 程序正在起自带 pyserver |
-| `Requirement already satisfied: websocket-client` | 每次启动都会检查一次依赖 |
-| `DEPRECATION: Unexpected import of 'websocket'…` | pip 噪音，不影响运行 |
-| `10分钟前的消息，放弃处理本条消息` | 断线重连后拉到历史消息，程序主动丢弃 |
-| `收到事件:message:group:normal` | 正常收消息 |
-
-> 首次启动若还没联网，会看到 pip 的 `NameResolutionError` 与 `No matching distribution found`；等有网后程序自己装好，日志随后出现 `python环境已经连接！`，不用干预。
-
-> 日志含 `AppSecret` 明文，`0600` 只挡其他应用。截图分享前把密钥打码；该密钥在权限宽松期间暴露过，建议在平台侧重置一次。
-
-## 六、KernelSU 说明（实测环境 u:r:ksu:s0）
+## 五、KernelSU 说明（实测环境 u:r:ksu:s0）
 
 
 - **执行时机**：KernelSU 的 `service.sh` 在 `sys.boot_completed` 之后由 `ksud` 拉起，所以是"开机完成即自启"，不是内核初始化瞬间。`service.sh` 已做探测式等待（最多 8 秒），不会拖慢启动流程。
@@ -126,14 +105,14 @@ $CTL exec       # 前台直接运行二进制（调试用）
 - **非 arm64 设备**：二进制为 aarch64 PIE，32 位或 armv7 设备启动会 `exec format error`，日志可直接看到。
 
 
-## 七、常见问题
+## 六、常见问题
 
 - **控制台显示"未检测到 ksu.exec"**：当前页面不是由支持 ksu API 的 WebView 打开的，用 KernelSU 管理器 / KsuWebUI / MMRL 打开模块页面。
 - **状态运行中但网页打不开**：确认 `config.json` 的 `web_host` 是否为 `127.0.0.1`（只能本机访问），并查看日志尾部是否有初始化失败。
 - **日志里 python 相关 link 报错**：确认 `/data/adb/py2droid/usr/lib/libpython3.14.so` 存在；不存在时安装作者提供的 py2droid 运行时。
 - **开机没自启**：检查 `/data/adb/redlang/autostart` 是否为 `off`，或管理器里模块是否被禁用。
 
-## 十、Py2Droid（Python 3 环境）自动安装
+## 七、Py2Droid（Python 3 环境）自动安装
 
 红色问答的 pyserver 依赖系统级 Python 3，本项目用 [Py2Droid](https://github.com/Mrakorez/py2droid) 提供。
 
@@ -183,11 +162,6 @@ line=$(grep 'KEY_VOLUME' "$tmp" | head -1)
 ```
 
 刻意避开三种写法：不用 `< <(...)` 进程替换（部分 `sh` 不支持）、不用管道子 shell（`kill` 只杀子 shell 会留下孤儿 `getevent`）、不用 `wait`（在部分 shell 上等整条作业会卡死）。实测 6.35 秒准时返回、无残留进程。
-
-### 安装失败与开机补装
-
-下载失败、安装命令失败、或安装后没发现 `py2droid` 目录时，会把 zip 路径或 URL 写入 `/data/adb/redlang/py2droid_pending`。
-`boot-completed.sh` 在开机完成后读取该标记，后台重试（最多等 8 秒探网，未联网则保留标记等下次开机）。
 
 ### 运行时补装
 

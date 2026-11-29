@@ -6,7 +6,7 @@
 # ============================================================
 SKIPUNZIP=0
 
-ui_print "- RedReply 模块 v1.1.0"
+ui_print "- RedReply 模块 v1.2.0"
 ui_print "- 安装器: $MODPATH"
 
 case "$(getprop ro.product.cpu.abi)" in
@@ -26,7 +26,6 @@ ui_print "- 设置权限（webroot 交给管理器）"
 setperm "$MODPATH/module.prop" 0644
 setperm "$MODPATH/customize.sh" 0755
 setperm "$MODPATH/service.sh" 0755
-setperm "$MODPATH/boot-completed.sh" 0755
 setperm "$MODPATH/action.sh" 0755
 setperm "$MODPATH/uninstall.sh" 0755
 setperm "$MODPATH/README.md" 0644
@@ -46,10 +45,10 @@ chmod 0700 /data/adb/redlang /data/adb/redlang/app /data/adb/redlang/work \
 # ============================================================
 # 依赖检测：Py2Droid（系统级 Python 3）
 #
-# 依据 KernelSU 官方文档（guide/module.html#customization）：
-#   customize.sh 内可用 ui_print / abort / set_perm / set_perm_recursive，
-#   没有交互输入 API；因此音量键由 getevent 直接读 /dev/input 实现。
-# 安装其它模块的命令按 Root 管理器分派（与常见模块 yj_install_module 一致）：
+# KernelSU 官方文档（guide/module.html#customization）里 customize.sh
+# 只提供 ui_print / abort / set_perm / set_perm_recursive，没有交互输入，
+# 所以音量键由 /system/bin/getevent 直接读 /dev/input 实现。
+# 安装其它模块的命令按 Root 管理器分派：
 #   KernelSU -> ksud module install <zip>
 #   APatch    -> apd  module install <zip>
 #   Magisk    -> magisk --install-module <zip>
@@ -58,7 +57,6 @@ PY_MOD_DIR=/data/adb/modules/py2droid
 PY_MOD_UPD_DIR=/data/adb/modules_update/py2droid
 PY_PREFIX=/data/adb/py2droid
 PY_CACHE=/data/adb/redlang/cache
-PY_PENDING=/data/adb/redlang/py2droid_pending
 PY_FALLBACK_URL="https://github.com/Mrakorez/py2droid/releases/download/v0.3.8/py2droid-v0.3.8.zip"
 
 py2droid_installed() {
@@ -119,7 +117,7 @@ download_file() {
 
 # 安装一个模块 zip：按 Root 管理器分派
 install_module_zip() {
-  local z=$1 out rc k apd
+  local z=$1 out rc k
   [ -s "$z" ] || return 1
 
   if [ -x /data/adb/ksud ]; then k=/data/adb/ksud
@@ -171,24 +169,16 @@ else
       chmod 0700 "$PY_CACHE" 2>/dev/null
       if download_file "$PY_FALLBACK_URL" "$PY_CACHE/py2droid.zip"; then
         ui_print "- 下载完成：$(wc -c < "$PY_CACHE/py2droid.zip" | tr -d ' ') 字节，开始安装"
-        if install_module_zip "$PY_CACHE/py2droid.zip"; then
-          if py2droid_installed; then
-            rm -f "$PY_PENDING"
-            ui_print "- Py2Droid 安装成功，重启后可用"
-          else
-            ui_print "! 安装命令成功但未发现 py2droid 目录"
-            echo "$PY_CACHE/py2droid.zip" > "$PY_PENDING"
-            ui_print "- 已记录，开机后自动重试"
-          fi
+        if install_module_zip "$PY_CACHE/py2droid.zip" && py2droid_installed; then
+          ui_print "- Py2Droid 安装成功，重启后可用"
         else
-          echo "$PY_CACHE/py2droid.zip" > "$PY_PENDING"
-          ui_print "! 安装命令失败，已记录；开机后自动重试"
+          ui_print "! Py2Droid 安装未完成"
+          ui_print "  联网后可在模块 WebUI 点「安装 Python 环境」重试"
         fi
       else
-        echo "$PY_FALLBACK_URL" > "$PY_PENDING"
-        ui_print "! 下载失败（网络不可用？），已记录；开机联网后自动补装"
+        ui_print "! 下载失败（网络不可用？）"
+        ui_print "  联网后可在模块 WebUI 点「安装 Python 环境」重试"
       fi
-      chmod 0600 "$PY_PENDING" 2>/dev/null
       ;;
     down)
       ui_print "- 收到按键：否，跳过 Py2Droid"
@@ -204,5 +194,5 @@ fi
 ui_print ""
 ui_print "- 安装完成，重启后自动后台运行"
 ui_print "- 控制台: 模块卡片 WebUI 按钮"
+ui_print "- 动作按钮: 直接在浏览器打开服务网页"
 ui_print "- 终端: /data/adb/modules/redlang/bin/ctl.sh status"
-ui_print "- 服务网页: http://127.0.0.1:1207/redlang/"

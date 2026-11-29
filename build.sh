@@ -30,13 +30,13 @@ import os, stat, sys, zipfile
 
 bin_path, out = sys.argv[1], sys.argv[2]
 files = [
-    "module.prop", "customize.sh", "service.sh", "boot-completed.sh", "action.sh", "uninstall.sh",
+    "module.prop", "customize.sh", "service.sh", "action.sh", "uninstall.sh",
     "README.md", "LICENSE",
     "bin/ctl.sh", "bin/runner.sh",
     "webroot/index.html",
 ]
 exec_set = {
-    "customize.sh", "service.sh", "boot-completed.sh", "action.sh", "uninstall.sh",
+    "customize.sh", "service.sh", "action.sh", "uninstall.sh",
     "ctl.sh", "runner.sh",
 }
 
