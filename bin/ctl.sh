@@ -54,18 +54,36 @@ update_desc() {
   KSU_MODULE=${KSU_MODULE:-redlang} "$ks" module config set override.description "$txt" >/dev/null 2>&1
 }
 
-desc_sync() {
-  local cur last=""
-  if child_alive; then cur=running; else cur=stopped; fi
-  [ -f "$DESC_CACHE" ] && last=$(cat "$DESC_CACHE" 2>/dev/null | tr -d ' \r\n')
-  [ "$cur" = "$last" ] && return 0
+# 描述文案 = 模块基本信息 + 实时状态
+desc_text() {
+  local ver port host h st
+  ver=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1)
+  [ -n "$ver" ] || ver=v1
 
-  if [ "$cur" = "running" ]; then
-    update_desc "[✅ redlang 运行中]"
-  else
-    update_desc "[❎ redlang 未运行]"
+  port=""
+  [ -f "$CFG" ] && port=$(sed -n 's\/.*"web_port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*\/\1\/p' "$CFG" 2>/dev/null | head -n 1)
+  [ -n "$port" ] || port=1207
+
+  host=127.0.0.1
+  if [ -f "$CFG" ]; then
+    h=$(sed -n 's\/.*"web_host"[[:space:]]*:[[:space:]]*"\([^"]*\)".*\/\1\/p' "$CFG" 2>/dev/null | head -n 1)
+    [ -n "$h" ] && host=$h
   fi
-  echo "$cur" > "$DESC_CACHE" 2>/dev/null
+
+  if child_alive; then st="✅ 运行中"; else st="❌ 未运行"; fi
+
+  printf '%s' "[$st] 红色问答 $ver · 开机自启+守护 · $host:$port · WebUI 控制台"
+}
+
+desc_sync() {
+  local txt last=""
+  txt=$(desc_text)
+  [ -n "$txt" ] || return 0
+  [ -f "$DESC_CACHE" ] && last=$(cat "$DESC_CACHE" 2>/dev/null)
+  [ "$txt" = "$last" ] && return 0
+
+  update_desc "$txt"
+  printf '%s' "$txt" > "$DESC_CACHE" 2>/dev/null
   chmod 0600 "$DESC_CACHE" 2>/dev/null
 }
 

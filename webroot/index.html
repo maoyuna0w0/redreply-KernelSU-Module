@@ -81,6 +81,9 @@
   .row .v{font-size:13px;color:var(--fg);text-align:right;word-break:break-all;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .row-right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  /* 带开关的行：左侧文字与 32px 开关垂直居中对齐 */
+  .row.center{align-items:center}
+  .row.center .k{line-height:32px}
 
   /* MIUIX 圆角滑块开关 */
   .miui-switch{position:relative;display:inline-block;width:52px;height:32px;flex:0 0 auto}
@@ -169,7 +172,7 @@
   </section>
 
   <section class="card list">
-    <div class="row">
+    <div class="row center">
       <span class="k">开机自启</span>
       <div class="row-right">
         <span class="v" id="vBoot">-</span>
