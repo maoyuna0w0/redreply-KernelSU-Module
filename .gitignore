@@ -1,0 +1,15 @@
+# 二进制本体不入库（约 33 MiB），打包时自行放入或通过 REDLANG_BIN 指定
+bin/redlang_android_aarch64
+
+# 构建产物
+dist/
+*.zip
+
+# 运行时数据
+logs/
+data/
+plus_dir/
+
+# 杂项
+.DS_Store
+*.swp

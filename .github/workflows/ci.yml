@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装 shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
+
+      - name: shellcheck（只拦 error 级，兼容 busybox ash）
+        run: |
+          files=$(find . -name '*.sh' -not -path './.git/*')
+          echo "$files"
+          shellcheck --shell=sh --severity=error $files
+
+      - name: 语法与结构检查
+        run: bash scripts/verify.sh
+
+      - name: 可执行位检查
+        run: |
+          bad=0
+          for f in customize.sh service.sh action.sh uninstall.sh bin/ctl.sh bin/runner.sh build.sh scripts/verify.sh; do
+            if [ ! -x "$f" ]; then echo "缺少可执行位: $f"; bad=1; fi
+          done
+          exit $bad

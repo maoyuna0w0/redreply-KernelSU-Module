@@ -1,0 +1,248 @@
+#!/system/bin/sh
+# ============================================================
+# RedLang 控制脚本
+#   ctl.sh start | stop | restart | status | logs [n] | clearlog
+#           | enable | disable | exec
+# 数据目录可用 REDLANG_DATA 覆盖（默认 /data/adb/redlang）
+# ============================================================
+
+SELF_DIR=$(cd "${0%/*}" 2>/dev/null && pwd)
+MODDIR=$(cd "$SELF_DIR/.." 2>/dev/null && pwd)
+[ -d "$MODDIR/bin" ] || MODDIR=/data/adb/modules/redlang
+
+DATA=${REDLANG_DATA:-/data/adb/redlang}
+APP_DIR=$DATA/app
+WORK=$DATA/work
+LOGDIR=$DATA/logs
+LOG=${REDLANG_LOG:-$LOGDIR/redlang.log}
+RUNNER_PID=$DATA/runner.pid
+CHILD_PID=$DATA/child.pid
+ENABLED=$DATA/enabled
+ARGS_FILE=$DATA/args
+CFG=$APP_DIR/plus_dir/config.json
+
+BIN_SRC=$MODDIR/bin/redlang_android_aarch64
+BIN=${REDLANG_BIN:-$APP_DIR/redlang_android_aarch64}
+
+# 红色问答的 Python 运行时（py2droid），缺少这两个变量时 python 子服务会 link 失败
+export LD_LIBRARY_PATH=/data/adb/py2droid/usr/lib:/data/adb/py2droid/usr/lib64:$LD_LIBRARY_PATH
+export PATH=/data/adb/py2droid/usr/bin:$PATH
+
+ts() { date '+%Y-%m-%d %H:%M:%S'; }
+
+logline() {
+  mkdir -p "$LOGDIR" 2>/dev/null
+  echo "[$(ts)] [ctl] $*" >> "$LOG"
+}
+
+mklinks() {
+  [ -e /data/local/tmp/redlang ] || ln -s "$BIN" /data/local/tmp/redlang 2>/dev/null
+}
+
+# 数据目录内是配置、数据库与含密钥的运行日志，只给 root 读
+secure() {
+  mkdir -p "$APP_DIR" "$WORK" "$LOGDIR" 2>/dev/null
+  chmod 0700 "$DATA" "$APP_DIR" "$WORK" "$LOGDIR" 2>/dev/null
+  [ -f "$LOG" ] || { : > "$LOG" 2>/dev/null; }
+  chmod 0600 "$LOG" "$DATA/enabled" "$DATA/autostart" "$ARGS_FILE" 2>/dev/null
+  chmod 0600 "$LOGDIR/boot.log" 2>/dev/null
+  chmod 0600 "$RUNNER_PID" "$CHILD_PID" 2>/dev/null
+}
+
+ensure_bin() {
+  mkdir -p "$APP_DIR" "$WORK" "$LOGDIR" 2>/dev/null
+  chmod 0700 "$DATA" "$APP_DIR" "$WORK" "$LOGDIR" 2>/dev/null
+  if [ ! -f "$BIN" ]; then
+    cp -f "$BIN_SRC" "$BIN" 2>/dev/null
+    logline "首次部署二进制 -> $BIN"
+  elif [ "$BIN_SRC" -nt "$BIN" ]; then
+    cp -f "$BIN_SRC" "$BIN" 2>/dev/null
+    logline "模块二进制更新，已覆盖 -> $BIN"
+  fi
+  chmod 0755 "$BIN" 2>/dev/null
+  [ -x "$BIN" ]
+}
+
+child_alive() {
+  [ -f "$CHILD_PID" ] || return 1
+  CPID=$(cat "$CHILD_PID" 2>/dev/null)
+  [ -n "$CPID" ] || return 1
+  kill -0 "$CPID" 2>/dev/null
+}
+
+runner_alive() {
+  [ -f "$RUNNER_PID" ] || return 1
+  RPID=$(cat "$RUNNER_PID" 2>/dev/null)
+  [ -n "$RPID" ] || return 1
+  kill -0 "$RPID" 2>/dev/null
+}
+
+do_start() {
+  mkdir -p "$APP_DIR" "$WORK" "$LOGDIR"
+  touch "$ENABLED"
+  echo on > "$DATA/autostart"
+  secure
+  mklinks
+
+  if ! ensure_bin; then
+    logline "启动失败: 无法部署二进制 $BIN_SRC"
+    echo "error: deploy binary failed: $BIN_SRC"
+    return 1
+  fi
+
+  # 守护进程优先：即使子进程还活着，守护缺失也要补起来（由 runner 接管监控）
+  if ! runner_alive; then
+    rm -f "$RUNNER_PID"
+    REDLANG_DATA="$DATA" REDLANG_BIN="$BIN" REDLANG_WORK="$WORK" \
+    REDLANG_LOG="$LOG" nohup setsid /system/bin/sh "$MODDIR/bin/runner.sh" \
+      >> "$LOG" 2>&1 &
+  fi
+
+  if child_alive; then
+    logline "已在运行 pid=$(cat "$CHILD_PID")，守护已就位"
+    echo "already running pid=$(cat "$CHILD_PID")"
+    return 0
+  fi
+
+  i=0
+  while [ $i -lt 30 ]; do
+    child_alive && break
+    i=$((i + 1))
+    sleep 0.2 2>/dev/null || sleep 1
+  done
+
+  if child_alive; then
+    logline "启动成功 pid=$(cat "$CHILD_PID")"
+    echo "started pid=$(cat "$CHILD_PID")"
+    return 0
+  fi
+  logline "启动超时，请查看日志 $LOG"
+  echo "error: start timeout, see $LOG"
+  return 1
+}
+
+do_stop() {
+  KEEP=${1:-}
+  rm -f "$ENABLED"
+  if [ "$KEEP" = "keep" ]; then
+    logline "重启流程：保留开机自启设置"
+  else
+    echo off > "$DATA/autostart"
+  fi
+  if child_alive; then
+    CPID=$(cat "$CHILD_PID")
+    logline "发送 SIGTERM 到 pid=$CPID"
+    kill -TERM "$CPID" 2>/dev/null
+    i=0
+    while [ $i -lt 25 ] && kill -0 "$CPID" 2>/dev/null; do
+      i=$((i + 1))
+      sleep 0.2 2>/dev/null || sleep 1
+    done
+    if kill -0 "$CPID" 2>/dev/null; then
+      logline "进程未退出，发送 SIGKILL pid=$CPID"
+      kill -KILL "$CPID" 2>/dev/null
+    fi
+  fi
+
+  if runner_alive; then
+    RPID=$(cat "$RUNNER_PID")
+    kill -TERM "$RPID" 2>/dev/null
+    sleep 0.3 2>/dev/null || sleep 1
+    kill -KILL "$RPID" 2>/dev/null
+  fi
+
+  rm -f "$RUNNER_PID" "$CHILD_PID"
+  if [ "$KEEP" = "keep" ]; then
+    logline "已停止（重启流程，稍后拉起）"
+    echo "stopped(keep)"
+  else
+    logline "已停止（开机自启已关闭）"
+    echo "stopped"
+  fi
+  return 0
+}
+
+do_status() {
+  if child_alive; then
+    STATE=running
+    CPID=$(cat "$CHILD_PID")
+  else
+    STATE=stopped
+    CPID=0
+  fi
+
+  RPID=0
+  runner_alive && RPID=$(cat "$RUNNER_PID")
+
+  if [ -f "$ENABLED" ]; then BOOT=on; else BOOT=off; fi
+  AUTO=on
+  [ -f "$DATA/autostart" ] && AUTO=$(cat "$DATA/autostart" 2>/dev/null | tr -d ' \r\n')
+
+  PORT=""
+  [ -f "$CFG" ] && PORT=$(sed -n 's/.*"web_port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$CFG" 2>/dev/null | head -n 1)
+  [ -n "$PORT" ] || PORT=1207
+
+  HOST=127.0.0.1
+  if [ -f "$CFG" ]; then
+    H=$(sed -n 's/.*"web_host"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CFG" 2>/dev/null | head -n 1)
+    [ -n "$H" ] && HOST=$H
+  fi
+
+  SIZE=0
+  [ -f "$LOG" ] && SIZE=$(wc -c < "$LOG" 2>/dev/null | tr -d ' ')
+  [ -n "$SIZE" ] || SIZE=0
+
+  echo "state=$STATE"
+  echo "pid=$CPID"
+  echo "runner=$RPID"
+  echo "boot=$BOOT"
+  echo "autostart=$AUTO"
+  echo "host=$HOST"
+  echo "port=$PORT"
+  echo "bin=$BIN"
+  echo "work=$APP_DIR"
+  echo "log=$LOG"
+  echo "log_size=$SIZE"
+  echo "args=$(cat "$ARGS_FILE" 2>/dev/null | tr '\n' ' ')"
+}
+
+do_logs() {
+  N=${1:-200}
+  [ -f "$LOG" ] || { echo "(日志为空)"; return 0; }
+  tail -n "$N" "$LOG"
+}
+
+do_clearlog() {
+  mkdir -p "$LOGDIR"
+  : > "$LOG"
+  echo "log cleared: $LOG"
+}
+
+case "$1" in
+  start)    do_start ;;
+  stop)     do_stop ;;
+  restart)  do_stop keep >/dev/null; sleep 0.5 2>/dev/null || sleep 1; do_start ;;
+  status)   do_status ;;
+  logs)     do_logs "$2" ;;
+  clearlog) do_clearlog ;;
+  enable)
+    # 只打开「开机自启」并确保服务在跑，不动当前停止/运行以外的东西
+    mkdir -p "$DATA"
+    echo on > "$DATA/autostart"
+    do_start >/dev/null 2>&1
+    secure
+    echo "boot autostart enabled"
+    ;;
+  disable)
+    # 只关闭「开机自启」，服务继续运行；要停服务用 stop
+    mkdir -p "$DATA"
+    echo off > "$DATA/autostart"
+    secure
+    echo "boot autostart disabled（服务保持运行，stop 才停）"
+    ;;
+  exec)     ensure_bin; shift; cd "$APP_DIR" || exit 1; exec "$BIN" "$@" ;;
+  *)
+    echo "用法: $0 {start|stop|restart|status|logs [n]|clearlog|enable|disable|exec}"
+    exit 1
+    ;;
+esac

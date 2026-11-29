@@ -1,0 +1,6 @@
+id=redlang
+name=RedLang 红色问答 开机自启
+version=v1.0.2
+versionCode=3
+author=caudi
+description=开机自动后台运行 redlang_android_aarch64。WebUI 支持启动/停止/重启与实时日志；数据目录 /data/adb/redlang（700），日志 redlang.log（600）
