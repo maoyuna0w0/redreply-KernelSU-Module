@@ -133,62 +133,72 @@ $CTL exec       # 前台直接运行二进制（调试用）
 - **日志里 python 相关 link 报错**：确认 `/data/adb/py2droid/usr/lib/libpython3.14.so` 存在；不存在时安装作者提供的 py2droid 运行时。
 - **开机没自启**：检查 `/data/adb/redlang/autostart` 是否为 `off`，或管理器里模块是否被禁用。
 
-## 八、开发与构建
+## 十、Py2Droid（Python 3 环境）自动安装
 
-### 仓库结构
+红色问答的 pyserver 依赖系统级 Python 3，本项目用 [Py2Droid](https://github.com/Mrakorez/py2droid) 提供。
 
-```
-.
-├── module.prop              # 模块元信息（版本在这里改）
-├── customize.sh             # 安装时初始化（不碰 webroot 权限）
-├── service.sh               # 开机自启入口
-├── action.sh                # 模块卡片「执行」按钮
-├── uninstall.sh             # 卸载清理
-├── bin/
-│   ├── ctl.sh               # start/stop/restart/status/logs/enable/disable
-│   └── runner.sh            # 守护循环（崩溃重拉 + 接管监控）
-├── webroot/
-│   └── index.html           # 控制台（调用 ksu.exec）
-├── build.sh                 # 打包成可安装 zip
-├── scripts/verify.sh        # 静态检查（shell/JS/module.prop/密钥扫描）
-├── tools/extract-js.py      # 抽内联 JS 供 node --check
-└── .github/workflows/ci.yml # CI：shellcheck + 语法 + 可执行位
-```
+### 安装阶段
 
-### 构建
+`customize.sh` 会依次检查：
 
-二进制不入库（约 33 MiB）。把 `redlang_android_aarch64` 放进 `bin/`，或直接指定路径：
+- `/data/adb/modules/py2droid/module.prop`
+- `/data/adb/modules_update/py2droid/module.prop`
+- `/data/adb/py2droid/usr/bin/python3`（或 `python3.14`）
+
+缺失时打印提示，并**监听音量键**：
+
+| 操作 | 结果 |
+|---|---|
+| 音量 **上** | 立即从 GitHub Releases 下载约 18 MB 的 py2droid 并安装 |
+| 音量 **下** | 跳过 |
+| 6 秒无操作 | 跳过（默认否） |
+
+模块本体**不内置** Py2Droid，安装时实时下载，版本取 GitHub Releases 最新；网络异常时回退到固定版本 `v0.3.8`。
+
+### 安装命令按管理器分派
 
 ```sh
-# 1) 放到 bin/
-cp /path/to/redlang_android_aarch64 bin/
-./build.sh
-
-# 2) 或指定路径
-REDLANG_BIN=/path/to/redlang_android_aarch64 ./build.sh
+KernelSU -> ksud module install <zip>
+APatch    -> apd  module install <zip>
+Magisk    -> magisk --install-module <zip>
 ```
 
-输出 `dist/RedLang_Module_<version>.zip`，并打印大小与 SHA256。版本号取自 `module.prop` 的 `version`。
+顺序与常见模块的 `yj_install_module()` 一致：先找 `/data/adb/ksud`，再 `command -v ksud`，然后 `apd`，最后 `magisk`。
 
-### 静态检查
+### 音量键实现
+
+KernelSU 官方文档 `guide/module.html#customization` 明确：`customize.sh` 内只有 `ui_print`、`abort`、`set_perm`、`set_perm_recursive`，**没有交互输入 API**。所以这里直接调用 `/system/bin/getevent` 读 `/dev/input`：
 
 ```sh
-bash scripts/verify.sh      # shell 语法 / 内联 JS 语法 / module.prop 字段 / 必需文件 / 密钥扫描
-shellcheck --shell=sh --severity=error $(find . -name '*.sh')
+getevent -ql > "$tmp" 2>/dev/null &
+pid=$!
+i=0
+while [ $i -lt 6 ]; do
+  grep -q 'KEY_VOLUME' "$tmp" 2>/dev/null && break
+  sleep 1
+  i=$((i + 1))
+done
+kill "$pid" 2>/dev/null
+line=$(grep 'KEY_VOLUME' "$tmp" | head -1)
 ```
 
-CI 在每次 push 与 PR 上跑同样的检查。脚本目标解释器是 Android 的 busybox ash 与 toybox，因此只用 POSIX sh 语法，不依赖 bash 专有特性。
+刻意避开三种写法：不用 `< <(...)` 进程替换（部分 `sh` 不支持）、不用管道子 shell（`kill` 只杀子 shell 会留下孤儿 `getevent`）、不用 `wait`（在部分 shell 上等整条作业会卡死）。实测 6.35 秒准时返回、无残留进程。
 
-### 提交与发布
+### 安装失败与开机补装
+
+下载失败、安装命令失败、或安装后没发现 `py2droid` 目录时，会把 zip 路径或 URL 写入 `/data/adb/redlang/py2droid_pending`。
+`boot-completed.sh` 在开机完成后读取该标记，后台重试（最多等 8 秒探网，未联网则保留标记等下次开机）。
+
+### 运行时补装
+
+- WebUI：状态卡下方「Python 环境」卡片，按钮「安装 Python 环境 / 重装更新」
+- 模块卡片「执行」：`action.sh` 打印 `py-status`
+- 终端：
 
 ```sh
-git tag v1.0.2
-git push origin main --tags
+CTL=/data/adb/modules/redlang/bin/ctl.sh
+$CTL py-status      # py=installed / py_version=v0.3.8
+$CTL ensure-py      # 缺失则下载并安装；已装直接返回
 ```
 
-发布 Release 时把 `build.sh` 产出的 zip 作为附件上传即可（仓库内不含二进制）。
-
-## 九、许可证
-
-模块脚本、WebUI 与构建工具采用 [MIT](LICENSE)。
-`redlang_android_aarch64` 二进制的著作权归原作者，本仓库不包含该文件。
+> 装完 Py2Droid 后建议重启一次，`/data/adb/py2droid/env.sh` 与命令 wrapper 才会完整生效。

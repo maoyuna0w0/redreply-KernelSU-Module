@@ -21,6 +21,14 @@ ENABLED=$DATA/enabled
 ARGS_FILE=$DATA/args
 CFG=$APP_DIR/plus_dir/config.json
 
+# Py2Droid（系统级 Python 3）
+PY_MOD_DIR=/data/adb/modules/py2droid
+PY_MOD_UPD_DIR=/data/adb/modules_update/py2droid
+PY_PREFIX=/data/adb/py2droid
+PY_CACHE=$DATA/cache
+PY_PENDING=$DATA/py2droid_pending
+PY_FALLBACK_URL="https://github.com/Mrakorez/py2droid/releases/download/v0.3.8/py2droid-v0.3.8.zip"
+
 BIN_SRC=$MODDIR/bin/redlang_android_aarch64
 BIN=${REDLANG_BIN:-$APP_DIR/redlang_android_aarch64}
 
@@ -68,6 +76,127 @@ child_alive() {
   CPID=$(cat "$CHILD_PID" 2>/dev/null)
   [ -n "$CPID" ] || return 1
   kill -0 "$CPID" 2>/dev/null
+}
+
+# ---------------- Py2Droid ----------------
+py_installed() {
+  [ -f "$PY_MOD_DIR/module.prop" ] && return 0
+  [ -f "$PY_MOD_UPD_DIR/module.prop" ] && return 0
+  [ -x "$PY_PREFIX/usr/bin/python3" ] && return 0
+  [ -x "$PY_PREFIX/usr/bin/python3.14" ] && return 0
+  return 1
+}
+
+py_version() {
+  local v
+  v=$(sed -n 's/^version=//p' "$PY_MOD_DIR/module.prop" 2>/dev/null | head -1)
+  [ -n "$v" ] || v=$(sed -n 's/^version=//p' "$PY_MOD_UPD_DIR/module.prop" 2>/dev/null | head -1)
+  echo "$v"
+}
+
+py_latest_url() {
+  local u=""
+  if command -v curl >/dev/null 2>&1; then
+    u=$(curl -fsSL -m 20 "https://api.github.com/repos/Mrakorez/py2droid/releases/latest" 2>/dev/null \
+        | grep -o 'https://[^"]*py2droid[^"]*\.zip' | head -1)
+  fi
+  [ -n "$u" ] || u=$PY_FALLBACK_URL
+  echo "$u"
+}
+
+download_file() {
+  local url=$1 out=$2
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 2 -m 600 -o "$out" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "$out" "$url"
+  else
+    return 1
+  fi
+}
+
+# 按 Root 管理器分派安装：KSU -> ksud，APatch -> apd，Magisk -> magisk
+install_module_zip() {
+  local z=$1 out rc k
+  [ -s "$z" ] || return 1
+  if [ -x /data/adb/ksud ]; then k=/data/adb/ksud
+  elif command -v ksud >/dev/null 2>&1; then k=$(command -v ksud)
+  elif [ -x /data/adb/ksu/bin/ksud ]; then k=/data/adb/ksu/bin/ksud
+  else k=""; fi
+  if [ -n "$k" ]; then
+    out=$("$k" module install "$z" 2>&1); rc=$?
+    logline "ksud module install rc=$rc $(echo "$out" | tail -2 | tr '\n' ' ')"
+    return $rc
+  fi
+  if command -v apd >/dev/null 2>&1; then
+    out=$(apd module install "$z" 2>&1); rc=$?
+    logline "apd module install rc=$rc $(echo "$out" | tail -2 | tr '\n' ' ')"
+    return $rc
+  fi
+  if command -v magisk >/dev/null 2>&1; then
+    out=$(magisk --install-module "$z" 2>&1); rc=$?
+    logline "magisk --install-module rc=$rc $(echo "$out" | tail -2 | tr '\n' ' ')"
+    return $rc
+  fi
+  return 1
+}
+
+do_py_status() {
+  if py_installed; then
+    echo "py=installed"
+    echo "py_version=$(py_version)"
+  else
+    echo "py=missing"
+    echo "py_version="
+  fi
+  if [ -f "$PY_PENDING" ]; then
+    echo "py_pending=$(head -1 "$PY_PENDING" 2>/dev/null)"
+  else
+    echo "py_pending="
+  fi
+}
+
+do_ensure_py() {
+  if py_installed; then
+    echo "already installed $(py_version)"
+    rm -f "$PY_PENDING" 2>/dev/null
+    return 0
+  fi
+
+  mkdir -p "$PY_CACHE" 2>/dev/null
+  chmod 0700 "$PY_CACHE" 2>/dev/null
+
+  URL=$(py_latest_url)
+  ZIP=$PY_CACHE/py2droid.zip
+  logline "准备安装 Py2Droid：$URL"
+
+  if ! download_file "$URL" "$ZIP"; then
+    echo "$URL" > "$PY_PENDING"
+    chmod 0600 "$PY_PENDING" 2>/dev/null
+    logline "Py2Droid 下载失败，已记录待安装"
+    echo "download failed（已记录，开机联网后自动重试）"
+    return 1
+  fi
+  logline "下载完成 $(wc -c < "$ZIP" 2>/dev/null | tr -d ' ') 字节"
+
+  if install_module_zip "$ZIP"; then
+    if py_installed; then
+      rm -f "$PY_PENDING" 2>/dev/null
+      logline "Py2Droid 安装成功 $(py_version)"
+      echo "installed $(py_version)"
+      return 0
+    fi
+    echo "$ZIP" > "$PY_PENDING"
+    logline "安装命令成功但未发现 py2droid 目录"
+    echo "installed?（未发现 py2droid 目录，已记录待重试）"
+    return 1
+  fi
+
+  echo "$ZIP" > "$PY_PENDING"
+  chmod 0600 "$PY_PENDING" 2>/dev/null
+  logline "Py2Droid 安装失败，已记录待重试"
+  echo "install failed（已记录，开机后自动重试）"
+  return 1
 }
 
 runner_alive() {
@@ -204,6 +333,14 @@ do_status() {
   echo "log=$LOG"
   echo "log_size=$SIZE"
   echo "args=$(cat "$ARGS_FILE" 2>/dev/null | tr '\n' ' ')"
+  if py_installed; then
+    echo "py=installed"
+    echo "py_version=$(py_version)"
+  else
+    echo "py=missing"
+    echo "py_version="
+  fi
+  if [ -f "$PY_PENDING" ]; then echo "py_pending=1"; else echo "py_pending=0"; fi
 }
 
 do_logs() {
@@ -241,8 +378,10 @@ case "$1" in
     echo "boot autostart disabled（服务保持运行，stop 才停）"
     ;;
   exec)     ensure_bin; shift; cd "$APP_DIR" || exit 1; exec "$BIN" "$@" ;;
+  ensure-py) do_ensure_py ;;
+  py-status) do_py_status ;;
   *)
-    echo "用法: $0 {start|stop|restart|status|logs [n]|clearlog|enable|disable|exec}"
+    echo "用法: $0 {start|stop|restart|status|logs [n]|clearlog|enable|disable|exec|ensure-py|py-status}"
     exit 1
     ;;
 esac

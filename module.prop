@@ -1,6 +1,6 @@
 id=redlang
-name=RedLang 红色问答 开机自启
-version=v1.0.2
-versionCode=3
+name=RedReply 红色问答 开机自启
+version=v1.1.0
+versionCode=4
 author=caudi
-description=开机自动后台运行 redlang_android_aarch64。WebUI 支持启动/停止/重启与实时日志；数据目录 /data/adb/redlang（700），日志 redlang.log（600）
+description=开机自动后台运行红色问答，WebUI 启停/日志；安装时检测 Py2Droid（Python 3 环境），缺失可按音量键选择实时下载安装

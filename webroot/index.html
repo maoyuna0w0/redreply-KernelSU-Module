@@ -109,6 +109,18 @@
   </details>
 </div>
 
+<div class="card" id="pyCard">
+  <div class="row">
+    <div class="state"><span class="dot off" id="pyDot"></span><span id="pyText">Py2Droid 检测中…</span></div>
+    <span class="pill" id="pyPill">Python 3</span>
+  </div>
+  <div class="hint" id="pyHint">Py2Droid 提供系统级 Python 3，缺少时红色问答的 pyserver 起不来。约 18 MB，安装时从 GitHub 实时下载，不内置在模块里。</div>
+  <div class="tools" style="margin-top:10px">
+    <button id="btnInstallPy">安装 Python 环境</button>
+    <button id="btnRecheckPy">重新检测</button>
+  </div>
+</div>
+
 <div class="card">
   <div class="logbar">
     <div class="t">运行日志</div>
@@ -284,7 +296,7 @@
 
   function setBusy(b) {
     busy = b;
-    ["btnStart", "btnStop", "btnRestart", "btnAutoOn", "btnAutoOff", "btnOpen", "btnClear", "btnDiag", "btnReload"]
+    ["btnStart", "btnStop", "btnRestart", "btnAutoOn", "btnAutoOff", "btnOpen", "btnClear", "btnDiag", "btnReload", "btnInstallPy", "btnRecheckPy"]
       .forEach(function (id) { var e = document.getElementById(id); if (e) e.disabled = b; });
   }
 
@@ -331,6 +343,14 @@
     document.getElementById("vWork").textContent = s.work || "-";
     document.getElementById("vLog").textContent = (s.log || "-") + "（" + humanSize(s.log_size) + "）";
     document.getElementById("vArgs").textContent = (s.args && s.args.trim()) ? s.args : "（无）";
+
+    var pyOk = s.py === "installed";
+    document.getElementById("pyDot").className = "dot " + (pyOk ? "on" : "off");
+    document.getElementById("pyText").textContent = pyOk
+      ? ("已安装 " + (s.py_version || ""))
+      : (s.py_pending === "1" ? "未安装（已排队，开机自动补装）" : "未安装");
+    document.getElementById("pyPill").textContent = pyOk ? "Python 3 就绪" : "需要安装";
+    document.getElementById("btnInstallPy").textContent = pyOk ? "重装 / 更新" : "安装 Python 环境";
     document.getElementById("addrHint").textContent =
       "服务网页（本机）：http://" + (s.host || "127.0.0.1") + ":" + (s.port || "1207") + "/redlang/";
   }
@@ -389,6 +409,23 @@
       toast("日志已清空");
       return refreshLog(true);
     });
+  };
+
+  document.getElementById("btnInstallPy").onclick = function () {
+    toast("开始下载 Py2Droid（约 18 MB），进度见日志区");
+    sh("nohup setsid /system/bin/sh '" + CTL + "' ensure-py >/dev/null 2>&1 & echo started", 15000)
+      .then(function (r) {
+        if ((r.stdout || "").indexOf("started") < 0) {
+          toast("启动失败：" + (r.stderr || "无输出"));
+        } else {
+          toast("已在后台安装，状态会自动刷新");
+        }
+      });
+    setTimeout(function () { refreshStatus(); }, 5000);
+  };
+
+  document.getElementById("btnRecheckPy").onclick = function () {
+    refreshStatus().then(function () { toast("已重新检测"); });
   };
   document.getElementById("btnOpen").onclick = function () {
     var url = "http://" + (status.host || "127.0.0.1") + ":" + (status.port || "1207") + "/redlang/";
