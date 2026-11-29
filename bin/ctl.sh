@@ -20,6 +20,7 @@ CHILD_PID=$DATA/child.pid
 ENABLED=$DATA/enabled
 ARGS_FILE=$DATA/args
 CFG=$APP_DIR/plus_dir/config.json
+DESC_CACHE=$DATA/desc.state
 
 # Py2Droid（系统级 Python 3）
 PY_MOD_DIR=/data/adb/modules/py2droid
@@ -40,6 +41,32 @@ ts() { date '+%Y-%m-%d %H:%M:%S'; }
 logline() {
   mkdir -p "$LOGDIR" 2>/dev/null
   echo "[$(ts)] [ctl] $*" >> "$LOG"
+}
+
+# ---- 模块描述动态同步 ----
+# KernelSU 支持用 override.description 覆盖 module.prop 的 description
+# （见官方文档 guide/module-config.html#overriding-module-description）
+update_desc() {
+  local txt=$1 ks=""
+  [ -x /data/adb/ksud ] && ks=/data/adb/ksud
+  [ -z "$ks" ] && ks=$(command -v ksud 2>/dev/null)
+  [ -n "$ks" ] || return 0
+  KSU_MODULE=${KSU_MODULE:-redlang} "$ks" module config set override.description "$txt" >/dev/null 2>&1
+}
+
+desc_sync() {
+  local cur last=""
+  if child_alive; then cur=running; else cur=stopped; fi
+  [ -f "$DESC_CACHE" ] && last=$(cat "$DESC_CACHE" 2>/dev/null | tr -d ' \r\n')
+  [ "$cur" = "$last" ] && return 0
+
+  if [ "$cur" = "running" ]; then
+    update_desc "[✅ redlang 运行中]"
+  else
+    update_desc "[❎ redlang 未运行]"
+  fi
+  echo "$cur" > "$DESC_CACHE" 2>/dev/null
+  chmod 0600 "$DESC_CACHE" 2>/dev/null
 }
 
 mklinks() {
@@ -337,10 +364,11 @@ do_clearlog() {
 }
 
 case "$1" in
-  start)    do_start ;;
-  stop)     do_stop ;;
-  restart)  do_stop keep >/dev/null; sleep 0.5 2>/dev/null || sleep 1; do_start ;;
-  status)   do_status ;;
+  start)    do_start; desc_sync ;;
+  stop)     do_stop; desc_sync ;;
+  restart)  do_stop keep >/dev/null; sleep 0.5 2>/dev/null || sleep 1; do_start; desc_sync ;;
+  status)   do_status; desc_sync ;;
+  desc)     desc_sync; echo "desc synced" ;;
   logs)     do_logs "$2" ;;
   clearlog) do_clearlog ;;
   enable)
@@ -349,6 +377,7 @@ case "$1" in
     echo on > "$DATA/autostart"
     do_start >/dev/null 2>&1
     secure
+    desc_sync
     echo "boot autostart enabled"
     ;;
   disable)
@@ -356,6 +385,7 @@ case "$1" in
     mkdir -p "$DATA"
     echo off > "$DATA/autostart"
     secure
+    desc_sync
     echo "boot autostart disabled（服务保持运行，stop 才停）"
     ;;
   exec)     ensure_bin; shift; cd "$APP_DIR" || exit 1; exec "$BIN" "$@" ;;

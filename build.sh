@@ -31,7 +31,7 @@ import os, stat, sys, zipfile
 bin_path, out = sys.argv[1], sys.argv[2]
 files = [
     "module.prop", "customize.sh", "service.sh", "action.sh", "uninstall.sh",
-    "README.md", "LICENSE",
+    "README.md", "CHANGELOG.md", "LICENSE",
     "bin/ctl.sh", "bin/runner.sh",
     "webroot/index.html",
 ]

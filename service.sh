@@ -29,6 +29,8 @@ PREF=on
 [ -f "$AUTOSTART" ] && PREF=$(cat "$AUTOSTART" 2>/dev/null | tr -d ' \r\n')
 if [ "$PREF" = "off" ]; then
   echo "[$(date '+%F %T')] [service] autostart=off，跳过开机启动" >> "$DATA/logs/redlang.log"
+  # 同步模块描述为「未运行」
+  "$MODDIR/bin/ctl.sh" desc >/dev/null 2>&1
   exit 0
 fi
 

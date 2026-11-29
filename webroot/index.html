@@ -80,6 +80,24 @@
   .row .k{font-size:14px;color:var(--fg-2);flex:0 0 auto}
   .row .v{font-size:13px;color:var(--fg);text-align:right;word-break:break-all;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .row-right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+
+  /* MIUIX 圆角滑块开关 */
+  .miui-switch{position:relative;display:inline-block;width:52px;height:32px;flex:0 0 auto}
+  .miui-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;
+    opacity:0;z-index:2;cursor:pointer;appearance:none}
+  .miui-switch .track{position:absolute;inset:0;border-radius:999px;
+    background:#e3e3e6;transition:background .25s ease}
+  .miui-switch .thumb{position:absolute;top:2px;left:2px;width:28px;height:28px;
+    border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);
+    transition:transform .25s cubic-bezier(.32,.72,0,1)}
+  .miui-switch input:checked + .track{background:var(--blue)}
+  .miui-switch input:checked + .track .thumb{transform:translateX(20px)}
+  .miui-switch input:active + .track .thumb{width:32px}
+  @media (prefers-color-scheme: dark){
+    .miui-switch .track{background:#3a3a3c}
+    .miui-switch .thumb{background:#f2f2f7}
+  }
 
   /* 卡片头 */
   .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -151,7 +169,16 @@
   </section>
 
   <section class="card list">
-    <div class="row"><span class="k">开机自启</span><span class="v" id="vBoot">-</span></div>
+    <div class="row">
+      <span class="k">开机自启</span>
+      <div class="row-right">
+        <span class="v" id="vBoot">-</span>
+        <label class="miui-switch">
+          <input type="checkbox" id="swAutostart">
+          <span class="track"><span class="thumb"></span></span>
+        </label>
+      </div>
+    </div>
     <div class="row"><span class="k">守护进程</span><span class="v" id="vRunner">-</span></div>
     <div class="row"><span class="k">服务地址</span><span class="v" id="vAddr">-</span></div>
     <div class="row"><span class="k">工作目录</span><span class="v" id="vWork">-</span></div>
@@ -193,8 +220,6 @@
   </section>
 
   <section class="card grid2">
-    <button class="btn" id="btnAutoOn">开机自启 开</button>
-    <button class="btn" id="btnAutoOff">开机自启 关</button>
     <button class="btn" id="btnOpen">复制服务地址</button>
     <button class="btn" id="btnClear">清空日志</button>
     <button class="btn" id="btnDiag">运行自检</button>
@@ -366,8 +391,8 @@
 
   function setBusy(b) {
     busy = b;
-    ["btnStart", "btnStop", "btnRestart", "btnAutoOn", "btnAutoOff", "btnOpen", "btnClear",
-     "btnDiag", "btnReload", "btnInstallPy", "btnRecheckPy"]
+    ["btnStart", "btnStop", "btnRestart", "btnOpen", "btnClear",
+     "btnDiag", "btnReload", "btnInstallPy", "btnRecheckPy", "swAutostart"]
       .forEach(function (id) { var e = document.getElementById(id); if (e) e.disabled = b; });
   }
 
@@ -398,6 +423,7 @@
 
     document.getElementById("vBoot").textContent =
       (s.autostart === "off" ? "关闭" : "开启") + "（" + (s.boot === "on" ? "期望运行" : "期望停止") + "）";
+    document.getElementById("swAutostart").checked = (s.autostart !== "off");
 
     var runnerAlive = s.runner && s.runner !== "0";
     var rEl = document.getElementById("vRunner");
@@ -474,8 +500,27 @@
   document.getElementById("btnStart").onclick = function () { act("start", "已发送启动"); };
   document.getElementById("btnStop").onclick = function () { act("stop", "已停止"); };
   document.getElementById("btnRestart").onclick = function () { act("restart", "已重启"); };
-  document.getElementById("btnAutoOn").onclick = function () { act("enable", "开机自启已开"); };
-  document.getElementById("btnAutoOff").onclick = function () { act("disable", "开机自启已关"); };
+
+  document.getElementById("swAutostart").onchange = function () {
+    var sw = this;
+    var want = sw.checked;
+    setBusy(true);
+    toast(want ? "正在开启开机自启…" : "正在关闭开机自启…");
+    sh("'" + CTL + "' " + (want ? "enable" : "disable")).then(function (r) {
+      if (r.errno !== 0 && !(r.stdout || "").trim()) {
+        sw.checked = !want;
+        toast("切换失败：" + (r.stderr || "无输出"));
+      } else {
+        toast(want ? "开机自启已开启" : "开机自启已关闭（服务仍在运行）");
+      }
+    })["catch"](function (e) {
+      sw.checked = !want;
+      toast("切换失败：" + e);
+    }).then(function () {
+      setBusy(false);
+      return refreshStatus();
+    });
+  };
 
   document.getElementById("btnClear").onclick = function () {
     sh("'" + CTL + "' clearlog").then(function () {
