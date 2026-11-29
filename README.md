@@ -1,19 +1,31 @@
-# RedReply 红色问答 · 开机自启模块 v1.1.0
+# RedReply 红色问答 · 开机自启模块 v1.3.0
 
 把 `redlang_android_aarch64` 装成开机自启的后台服务，附带 WebUI 控制台（启停/重启、实时日志）。
 
 ## 一、安装
 
-1. Magisk / KernelSU / APatch 管理器 → 模块 → 从本地安装 → 选择 `RedLang_Module_v1.0.0.zip`
+1. Magisk / KernelSU / APatch 管理器 → 模块 → 从本地安装 → 选择 `RedLang_Module_v1.3.0.zip`
 2. 重启设备（模块的 `service.sh` 在开机 late_start 阶段拉起服务）
 3. 重启后本机访问 `http://127.0.0.1:1207/redlang/` 应能看到红色问答页面
 
+### 检查更新
+
+`module.prop` 内置 `updateJson`，管理器打开模块页时会读取并提示新版本：
+
+- `update.json` 放在仓库根目录，字段为 `version` / `versionCode` / `zipUrl` / `changelog`
+- 发版时把 `version` 与 `versionCode` 同步改到 `module.prop` 与 `update.json`，并把 zip 传到对应 Release
+- 网络不稳定时可以把 `updateJson` 换成 jsDelivr 镜像：
+  `https://cdn.jsdelivr.net/gh/maoyuna0w0/redreply-KernelSu-Module@main/update.json`
+
 ## 二、控制台
+
+> 模块列表里的描述会实时反映运行状态：运行中显示 `[✅ redlang 运行中]`，停止时显示 `[❎ redlang 未运行]`。
+> 该能力基于 KernelSU 的 `override.description` 配置项，Magisk 无此机制。
 
 | 入口 | 说明 |
 |---|---|
 | 模块列表 → **WebUI / 打开** | 完整控制台：状态、启动、停止、重启、日志、开机自启开关 |
-| 模块列表 → **执行 / 动作** | 打印状态 + 最近 60 行日志（`action.sh`） |
+| 模块列表 → **执行 / 动作** | 用默认浏览器打开服务网页（`action.sh`） |
 | 终端 | `/data/adb/modules/redlang/bin/ctl.sh` |
 
 > WebUI 依赖 `ksu.exec` 接口：KernelSU / KsuWebUI / MMRL / APatch 自带 WebView 可直接使用；Magisk 官方管理器请用 KsuWebUI、MMRL 等 WebUI 宿主打开本模块页面。
