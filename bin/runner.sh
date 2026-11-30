@@ -43,6 +43,17 @@ wait_dns() {
 }
 
 mkdir -p "$WORK" "$DATA/logs" 2>/dev/null
+
+# 双开保护：已有守护在跑就直接退出，避免两份守护各拉一个子进程抢端口
+if [ -f "$RUNNER_PID" ]; then
+  OLD_R=$(cat "$RUNNER_PID" 2>/dev/null)
+  if [ -n "$OLD_R" ] && [ -r "/proc/$OLD_R/cmdline" ] &&
+     tr -d '\0' < "/proc/$OLD_R/cmdline" 2>/dev/null | grep -qF "runner.run.sh"; then
+    say "已有守护 pid=$OLD_R 在运行，本次退出"
+    exit 0
+  fi
+fi
+
 echo $$ > "$RUNNER_PID"
 chmod 0700 "$WORK" "$DATA/logs" "$DATA" 2>/dev/null
 [ -f "$LOG" ] || : > "$LOG" 2>/dev/null

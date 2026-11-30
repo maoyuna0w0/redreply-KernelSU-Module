@@ -21,6 +21,7 @@ ENABLED=$DATA/enabled
 ARGS_FILE=$DATA/args
 CFG=$APP_DIR/plus_dir/config.json
 DESC_CACHE=$DATA/desc.state
+CTL_LOCK=$DATA/.ctl.lock
 
 # Py2Droid（系统级 Python 3）
 PY_MOD_DIR=/data/adb/modules/py2droid
@@ -116,11 +117,63 @@ ensure_bin() {
   [ -x "$BIN" ]
 }
 
+# ---- 进程识别 ----
+# 用 /proc/<pid>/comm 预筛：read 是内建，1000 个进程约 60ms。
+# 直接对整张表 fork tr/sed 找 cmdline，一次要几十秒。
+
+pids_of_bin() {
+  local d p c
+  {
+    for d in /proc/[0-9]*; do
+      p=${d#/proc/}
+      [ "$p" = "$$" ] && continue
+      read -r c < "$d/comm" 2>/dev/null || continue
+      case "$c" in redlang_android*) echo "$p" ;; esac
+    done
+  } 2>/dev/null
+}
+
+pids_of_runner() {
+  local d p c a1
+  {
+    for d in /proc/[0-9]*; do
+      p=${d#/proc/}
+      [ "$p" = "$$" ] && continue
+      read -r c < "$d/comm" 2>/dev/null || continue
+      case "$c" in sh|busybox|ash|dash) : ;; *) continue ;; esac
+      a1=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | sed -n 2p)
+      [ "$a1" = "$DATA/runner.run.sh" ] || [ "$a1" = "$MODDIR/bin/runner.sh" ] || continue
+      echo "$p"
+    done
+  } 2>/dev/null
+}
+
+# 只有 argv[0] 正好是二进制本身才算我们的子进程（kill -0 会被复用的 pid 骗到）
 child_alive() {
   [ -f "$CHILD_PID" ] || return 1
-  CPID=$(cat "$CHILD_PID" 2>/dev/null)
-  [ -n "$CPID" ] || return 1
-  kill -0 "$CPID" 2>/dev/null
+  local p a0
+  p=$(cat "$CHILD_PID" 2>/dev/null)
+  [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] || return 1
+  a0=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | sed -n 1p)
+  [ "$a0" = "$BIN" ]
+}
+
+# 清掉 pid 文件之外的同程序实例：并发启动留下的那份会独占
+# 127.0.0.1:1207，让新实例 bind 失败，网页就打不开了
+cleanup_strays() {
+  local p cur
+  cur=$(cat "$CHILD_PID" 2>/dev/null)
+  for p in $(pids_of_bin); do
+    [ "$p" = "$cur" ] && continue
+    logline "清理孤儿子进程 pid=$p"
+    kill -KILL "$p" 2>/dev/null
+  done
+  cur=$(cat "$RUNNER_PID" 2>/dev/null)
+  for p in $(pids_of_runner); do
+    [ "$p" = "$cur" ] && continue
+    logline "清理孤儿守护 pid=$p"
+    kill -KILL "$p" 2>/dev/null
+  done
 }
 
 # ---------------- Py2Droid ----------------
@@ -229,13 +282,57 @@ do_ensure_py() {
 
 runner_alive() {
   [ -f "$RUNNER_PID" ] || return 1
-  RPID=$(cat "$RUNNER_PID" 2>/dev/null)
-  [ -n "$RPID" ] || return 1
-  kill -0 "$RPID" 2>/dev/null
+  local p a1
+  p=$(cat "$RUNNER_PID" 2>/dev/null)
+  [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] || return 1
+  a1=$(tr '\0' '\n' < "/proc/$p/cmdline" 2>/dev/null | sed -n 2p)
+  [ "$a1" = "$DATA/runner.run.sh" ] || [ "$a1" = "$MODDIR/bin/runner.sh" ]
+}
+
+# WebUI 连点或 ksu.exec 重发时，避免两个 ctl 同时改状态
+take_lock() {
+  local i=0
+  while ! mkdir "$CTL_LOCK" 2>/dev/null; do
+    i=$((i + 1))
+    if [ $i -ge 50 ]; then
+      rm -rf "$CTL_LOCK" 2>/dev/null
+      mkdir "$CTL_LOCK" 2>/dev/null && break
+    fi
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  echo $$ > "$CTL_LOCK/pid" 2>/dev/null
+  trap 'rm -rf "$CTL_LOCK" 2>/dev/null' EXIT INT TERM HUP
+}
+
+# 查状态时顺手自愈：enabled 在、子进程不在，就拉起来。
+# 守护被系统回收后没人重拉，用户看到的只是「打不开」，这里补上。
+# 60 秒内只尝试一次，避免程序本身起不来时被页面轮询刷成连环启动。
+heal_if_needed() {
+  [ -f "$ENABLED" ] || return 0
+  child_alive && return 0
+
+  local now last=0
+  now=$(date +%s)
+  [ -f "$DATA/heal.stamp" ] && last=$(cat "$DATA/heal.stamp" 2>/dev/null)
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  [ $((now - last)) -lt 60 ] && return 0
+
+  # 拿不到锁说明正好有 ctl 在改状态，交给它
+  mkdir "$CTL_LOCK" 2>/dev/null || return 0
+  trap 'rm -rf "$CTL_LOCK" 2>/dev/null' EXIT INT TERM HUP
+
+  echo "$now" > "$DATA/heal.stamp" 2>/dev/null
+  logline "状态检查发现服务未运行，自动拉起"
+  do_start >/dev/null 2>&1
+
+  rm -rf "$CTL_LOCK" 2>/dev/null
+  trap - EXIT INT TERM HUP
+  return 0
 }
 
 do_start() {
   mkdir -p "$APP_DIR" "$WORK" "$LOGDIR"
+  cleanup_strays
   touch "$ENABLED"
   echo on > "$DATA/autostart"
   secure
@@ -280,6 +377,22 @@ do_start() {
     echo "started pid=$(cat "$CHILD_PID")"
     return 0
   fi
+  # 端口被旧实例占着时新进程会立刻退出，清一次再等一轮
+  logline "启动超时，清理残留实例后重试"
+  cleanup_strays
+  rm -f "$CHILD_PID"
+  i=0
+  while [ $i -lt 25 ]; do
+    child_alive && break
+    i=$((i + 1))
+    sleep 0.2 2>/dev/null || sleep 1
+  done
+
+  if child_alive; then
+    logline "重试后启动成功 pid=$(cat "$CHILD_PID")"
+    echo "started pid=$(cat "$CHILD_PID")"
+    return 0
+  fi
   logline "启动超时，请查看日志 $LOG"
   echo "error: start timeout, see $LOG"
   return 1
@@ -314,6 +427,15 @@ do_stop() {
     sleep 0.3 2>/dev/null || sleep 1
     kill -KILL "$RPID" 2>/dev/null
   fi
+
+  # pid 文件之外可能还有并发启动留下的实例，一并清掉
+  for p in $(pids_of_bin); do
+    logline "清理残留实例 pid=$p"
+    kill -TERM "$p" 2>/dev/null
+  done
+  sleep 0.5 2>/dev/null || sleep 1
+  for p in $(pids_of_bin); do kill -KILL "$p" 2>/dev/null; done
+  for p in $(pids_of_runner); do kill -KILL "$p" 2>/dev/null; done
 
   rm -f "$RUNNER_PID" "$CHILD_PID"
   if [ "$KEEP" = "keep" ]; then
@@ -390,10 +512,14 @@ do_clearlog() {
 }
 
 case "$1" in
+  start|stop|restart|enable|disable) take_lock ;;
+esac
+
+case "$1" in
   start)    do_start; desc_sync ;;
   stop)     do_stop; desc_sync ;;
   restart)  do_stop keep >/dev/null; sleep 0.5 2>/dev/null || sleep 1; do_start; desc_sync ;;
-  status)   do_status; desc_sync ;;
+  status)   heal_if_needed; do_status; desc_sync ;;
   desc)     desc_sync; echo "desc synced" ;;
   logs)     do_logs "$2" ;;
   clearlog) do_clearlog ;;
