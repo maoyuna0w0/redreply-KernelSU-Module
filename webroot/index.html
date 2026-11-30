@@ -487,7 +487,7 @@
   function act(cmd, okMsg) {
     setBusy(true);
     toast(cmd + " …");
-    return sh("'" + CTL + "' " + cmd, 30000).then(function (r) {
+    return sh("'" + CTL + "' " + cmd, 60000).then(function (r) {
       var out = (r.stdout || "").trim();
       var err = (r.stderr || "").trim();
       if (r.errno !== 0 && !out) toast("失败(exit " + r.errno + ")：" + (err || "无输出"));

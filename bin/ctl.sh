@@ -22,6 +22,7 @@ ARGS_FILE=$DATA/args
 CFG=$APP_DIR/plus_dir/config.json
 DESC_CACHE=$DATA/desc.state
 CTL_LOCK=$DATA/.ctl.lock
+CTL_INTENT=$DATA/ctl.intent
 
 # Py2Droid（系统级 Python 3）
 PY_MOD_DIR=/data/adb/modules/py2droid
@@ -304,6 +305,22 @@ take_lock() {
   trap 'rm -rf "$CTL_LOCK" 2>/dev/null' EXIT INT TERM HUP
 }
 
+# 并发点按时，只有「最后一次请求」真正执行：
+# 锁只能保证互斥，不保证顺序，stop 有可能排在 start 后面跑，
+# 结果就是用户点完启动反而停着。
+mark_intent() {
+  echo "$1 $$" > "$CTL_INTENT" 2>/dev/null
+  chmod 0600 "$CTL_INTENT" 2>/dev/null
+}
+
+intent_is_mine() {
+  [ -f "$CTL_INTENT" ] || return 0
+  case "$(cat "$CTL_INTENT" 2>/dev/null)" in
+    *" $$") return 0 ;;
+  esac
+  return 1
+}
+
 # 查状态时顺手自愈：enabled 在、子进程不在，就拉起来。
 # 守护被系统回收后没人重拉，用户看到的只是「打不开」，这里补上。
 # 60 秒内只尝试一次，避免程序本身起不来时被页面轮询刷成连环启动。
@@ -512,7 +529,12 @@ do_clearlog() {
 }
 
 case "$1" in
-  start|stop|restart|enable|disable) take_lock ;;
+  start|stop|restart|enable|disable)
+    mark_intent "$1"
+    take_lock
+    # 拿到锁时已被更新的点击覆盖，这一条就不用执行了
+    intent_is_mine || exit 0
+    ;;
 esac
 
 case "$1" in

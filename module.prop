@@ -1,7 +1,7 @@
 id=redlang
 name=RedReply 红色问答 开机自启
-version=v1.3.3
-versionCode=9
+version=v1.3.4
+versionCode=10
 author=caudi
 description=开机自动后台运行红色问答并守护；动作按钮用浏览器打开服务网页；WebUI（MIUIX）支持启停、日志与 Python 环境安装
 updateJson=https://raw.githubusercontent.com/maoyuna0w0/redreply-KernelSU-Module/main/update.json
